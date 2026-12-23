@@ -8,6 +8,12 @@ if len(secret)<32:raise RuntimeError('JWT_SECRET_KEY must be a persistent random
 username=os.environ.get('ADMIN_USERNAME','researcher');password=os.environ.get('ADMIN_PASSWORD','')
 if len(password)<12:raise RuntimeError('ADMIN_PASSWORD must contain at least 12 characters')
 database_url=os.environ.get('DATABASE_URL','').strip()
+if '[YOUR-PASSWORD]' in database_url:
+ from urllib.parse import quote
+ database_password=os.environ.get('DATABASE_PASSWORD','')
+ if not database_password:raise RuntimeError('DATABASE_PASSWORD is required for the connection template')
+ database_url=database_url.replace('[YOUR-PASSWORD]',quote(database_password,safe=''))
+
 if database_url.startswith(('postgres://','postgresql://')):
  database_url='postgresql+psycopg://'+database_url.split('://',1)[1]
 if database_url.startswith('postgresql+psycopg://'):
