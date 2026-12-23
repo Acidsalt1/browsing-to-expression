@@ -81,6 +81,7 @@ def create_app(test_config=None):
             'sqlite:///' + os.path.join(basedir, 'platform.db'),
         ),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        SQLALCHEMY_ENGINE_OPTIONS={'pool_pre_ping': True},
         JWT_SECRET_KEY=os.environ.get('JWT_SECRET_KEY', 'dev-secret-change-in-production-now'),
         JWT_ACCESS_TOKEN_EXPIRES=86400,
     )

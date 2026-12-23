@@ -7,7 +7,15 @@ secret=os.environ.get('JWT_SECRET_KEY','')
 if len(secret)<32:raise RuntimeError('JWT_SECRET_KEY must be a persistent random value of at least 32 characters')
 username=os.environ.get('ADMIN_USERNAME','researcher');password=os.environ.get('ADMIN_PASSWORD','')
 if len(password)<12:raise RuntimeError('ADMIN_PASSWORD must contain at least 12 characters')
-os.environ['DATABASE_URL']='sqlite:///'+(data/'platform.db').as_posix()
+database_url=os.environ.get('DATABASE_URL','').strip()
+if database_url.startswith(('postgres://','postgresql://')):
+ database_url='postgresql+psycopg://'+database_url.split('://',1)[1]
+if database_url.startswith('postgresql+psycopg://'):
+ from sqlalchemy.engine import make_url
+ database_url=make_url(database_url).update_query_dict({'sslmode':'require'}).render_as_string(hide_password=False)
+if database_url and not database_url.startswith(('postgresql+psycopg://','sqlite:///')):
+ raise RuntimeError('Unsupported DATABASE_URL; use PostgreSQL or SQLite')
+os.environ['DATABASE_URL']=database_url or ('sqlite:///'+(data/'platform.db').as_posix())
 uploads=data/'uploads';(uploads/'browse').mkdir(parents=True,exist_ok=True)
 os.environ['BROWSE_MEDIA_ROOT']=str(uploads/'browse')
 for bundle in sorted((base/'material_bundles').glob('*.zip')):
@@ -21,6 +29,15 @@ from models import db
 from models.user import User
 from browse.api import BrowseRecord,put,config
 with application.app_context():
+ # The browser only talks to Flask; direct anonymous database access is disabled.
+ if db.engine.dialect.name == 'postgresql':
+  quote=db.engine.dialect.identifier_preparer.quote
+  for table in db.metadata.sorted_tables:
+   db.session.execute(db.text('ALTER TABLE '+quote(table.name)+' ENABLE ROW LEVEL SECURITY'))
+  roles=set(db.session.execute(db.text("SELECT rolname FROM pg_roles WHERE rolname IN ('anon','authenticated')")).scalars())
+  for role in sorted(roles):
+   for table in db.metadata.sorted_tables:
+    db.session.execute(db.text('REVOKE ALL PRIVILEGES ON TABLE '+quote(table.name)+' FROM '+quote(role)))
  if not User.query.filter_by(username=username).first():
   user=User(username=username,role='researcher',is_active=True);user.set_password(password);db.session.add(user)
  if not BrowseRecord.query.filter_by(kind='post').count():
